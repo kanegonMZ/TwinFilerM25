@@ -1,0 +1,159 @@
+{
+  "free_label": {
+    "text": " KB 空き",
+    "fixed_bytes": 8
+  },
+  "marked_label": {
+    "text": "選択   ",
+    "terminate": false,
+    "fixed_bytes": 7
+  },
+  "summary_unknown": {
+    "text": "空き不明"
+  },
+  "load_label": {
+    "text": "読込:",
+    "fixed_bytes": 5
+  },
+  "exec_label": {
+    "text": "実行:",
+    "fixed_bytes": 5
+  },
+  "prot_label": {
+    "text": "保護",
+    "terminate": false,
+    "fixed_bytes": 4
+  },
+  "key_help1": {
+    "text": "C:コピー M:移動 K:作成 D:削除 R:改名 A:保護 T:日時 L:場所 F:更新 I:情報"
+  },
+  "key_help2": {
+    "text": "TwinFiler M25 左右:切替 上下:移動 空白:選択 V:画像 Q:終了 SHIFT+Q:場所保持"
+  },
+  "msg_copy_directory": {
+    "text": "コピー先フォルダ (SHIFT+BREAKで中止):"
+  },
+  "msg_destination": {
+    "text": "移動先の名前 (SHIFT+BREAKで中止):"
+  },
+  "copying_text": {
+    "text": "コピー中 ",
+    "fixed_bytes": 9
+  },
+  "moving_text": {
+    "text": "移動中   ",
+    "fixed_bytes": 9
+  },
+  "msg_move_dir": {
+    "text": "配下も移動しますか? Y:実行 S:スキップ X:中止"
+  },
+  "msg_path": {
+    "text": "絶対パス (FD1:/ EMM:/ HD1:/～HD4:/):"
+  },
+  "msg_mkdir": {
+    "text": "新しいフォルダ名 (16バイト以内):"
+  },
+  "msg_rename": {
+    "text": "新しい名前 (16バイト以内):"
+  },
+  "msg_protect": {
+    "text": "書込保護 0:解除 1:設定 (選択項目またはカーソル位置):"
+  },
+  "msg_time": {
+    "text": "日時 YYMMDDHHMM (年00～99・分単位):"
+  },
+  "msg_delete": {
+    "text": "選択項目を削除しますか? Y:実行 その他:取消"
+  },
+  "msg_overwrite": {
+    "text": "同名ファイルあり。Y:上書き S:スキップ X:中止"
+  },
+  "msg_merge": {
+    "text": "同名フォルダあり。Y:配下を統合 S:スキップ X:中止"
+  },
+  "msg_recursive_copy": {
+    "text": "配下もコピーしますか? Y:実行 S:スキップ X:中止"
+  },
+  "msg_recursive_delete": {
+    "text": "配下も削除しますか? Y:実行 S:スキップ X:中止"
+  },
+  "msg_unlock": {
+    "text": "書込保護あり。Y:解除して続行 S:スキップ X:中止"
+  },
+  "msg_self": {
+    "text": "自分自身や配下へはコピーできません。何かキーで戻る"
+  },
+  "msg_collision": {
+    "text": "同名項目があるか、種類が異なります。何かキーで戻る"
+  },
+  "msg_changed": {
+    "text": "フォルダ内容・記録形式が変わりました。何かキーで戻る"
+  },
+  "msg_type": {
+    "text": "未対応のファイル形式・サイズです。何かキーで戻る"
+  },
+  "msg_bad_path": {
+    "text": "パスが不正か長すぎます。絶対パスを指定。何かキーで戻る"
+  },
+  "msg_bad_input": {
+    "text": "名前・値が不正です。名前は1～16バイト、* ?不可。何かキーで戻る"
+  },
+  "msg_bad_date": {
+    "text": "日時が不正です。YYMMDDHHMMで入力。何かキーで戻る"
+  },
+  "msg_depth": {
+    "text": "フォルダ階層の上限(10)です。何かキーで戻る"
+  },
+  "msg_cancel": {
+    "text": "処理中断。一時ファイル~Fxxxxが残る場合あり。何かキーで戻る"
+  },
+  "msg_no_buffer": {
+    "text": "空きRAMが不足しています。何かキーで戻る"
+  },
+  "io_error_message": {
+    "text": "IOCSエラー ",
+    "terminate": false
+  },
+  "io_error_digits": {
+    "text": "00: 処理中断。装置・パスを確認後、何かキーを押してください。",
+    "max_bytes": 67
+  },
+  "io_panel_message": {
+    "text": "利用不可: IOCS ",
+    "terminate": false
+  },
+  "io_panel_digits": {
+    "text": "00"
+  },
+  "io_panel_help": {
+    "text": "ディスク・装置・パスを確認",
+    "max_bytes": 39
+  },
+  "io_unknown_free": {
+    "text": "空き容量不明"
+  },
+  "io_pending_message": {
+    "text": "前の終了処理に失敗。ディスクを戻して再試行。何かキーで戻る"
+  },
+  "msg_file_info": {
+    "text": "ファイル情報は上段に表示"
+  },
+  "msg_brd": {
+    "text": "BRD形式。画像ヘッダなし"
+  },
+  "msg_gload": {
+    "text": "GLOAD画像"
+  },
+  "msg_compressed": {
+    "text": "圧縮画像"
+  },
+  "msg_tron_missing": {
+    "text": "TRON画像拡張が見つかりません"
+  },
+  "info_colors": {
+    "text": "  色数="
+  },
+  "info_mode": {
+    "text": "  画面="
+  }
+}
