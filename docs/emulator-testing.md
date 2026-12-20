@@ -431,7 +431,6 @@ DSPSA(05EFh～05F0h)をCRTC 01h/02h、端数スクロール量05F3hを09hへ書�
 画面ワーク復元後・カーソル点滅復元前に追加した。F4h/F5hの選択・書き込み中はDIする。
 レジスタ仕様は指定サイトiomap.htmlと公開Emuzソースcrtc.cpp、ユーザー提供IPL.ROMの
 DSPSAを01h/02hへ反映する処理および端数スクロール処理を照合して確認した。
-参照: https://osananajimi.net/tmp/youkan/mz2500/iomap.html
 
 CPU46件、D88形式2件成功。表示開始位置0/32/0370h/07D0hと端数0/3/7について、
 実際のOUTを記録してCRTCの復元値・表示データの位置・循環折り返しを検証した。
@@ -606,15 +605,9 @@ CPU/D88試験67件成功。通常起動、空きRAM不足、予約LU使用中、
 再配置と登録済みディスクの内容を検証する。ローカルRAM/ROMによる実アルゴマネージャ経由の
 試験はtools/verify_argo_iocs.pyで実行する。ROMやRAMダンプは配布ソースに含めない。
 
-登録用の元ディスクは空き5.5KiBのため、生成先コピーだけからBASIC-S25本体を省いた。
-元ディスクは変更しない。全既存アルゴを有効にすると起動時メモリ不足になったため、
-生成先コピーではファイラーだけを有効にし、既存アルゴのファイルと名前は残す。
-build/FILER-ARGO-BOOT.d88をFD1として使う。これはユーザー提供BASICを含むローカルなコピー。
-手順と制約はdocs/argo.mdに記載。
-
 実Emuzでは、最初の登録版でメニューの先頭アイコンから起動とQ終了を確認。
 装置管理領域の退避追加後の最終版（MZFILER.ARGO=16093バイト）でも、
-build/FILER-ARGO-BOOT.d88をFD1にしてBASICを起動し、CLEARなしで以下を実行した。
+ローカルの検証環境でBASICを起動し、CLEARなしで以下を実行した。
 
 10 A%=1234:S$="ARGO-TEST":POKE &H538,&H3E,1,&HDF,&H1A,&HC9:CALL &H538:PRINT A%;S$
 RUN
@@ -645,6 +638,4 @@ PNGも同じassetsに保存し、採用プレビューのbinとヘッダの完�
 CPU／ディスク68件と実IOCSのアルゴ復帰、BSD位置保持、カレント復帰、削除12条件、
 通常／スムーズ画面からの復帰を検証。今回の日本語版の実Emuz画面操作は未実施。
 
-build/TwinFiler-M25-BOOT.d88と従来のbuild/FILER-ARGO-BOOT.d88を更新。
-build/FILER.d88とbuild/FILER-ARGO.d88も更新し、各ディスク内の名前とペイロードを確認。
-旧成果物はbuild/before-twinfiler-jaへ保存。元のBASICディスクは変更しない。
+検証用データディスク内の名前とペイロードを確認した。
