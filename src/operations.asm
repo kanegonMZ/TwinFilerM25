@@ -1009,6 +1009,10 @@ command_mkdir:
         LD      HL,src_path
         LD      DE,src_file
         CALL    join_name
+        ; Use the selected pane's parent and check device readiness
+        ; before asking DEVFN and MKDIR to modify the directory.
+        LD      HL,src_path
+        CALL    select_path
         LD      HL,src_file
         CALL    open_filename
         SVC     2Bh
@@ -1107,6 +1111,7 @@ error_cancelled:
         LD      DE,msg_cancel
 operation_error:
         PUSH    DE
+        CALL    copy_buffer_leave
         CALL    close_our_files
         POP     DE
         CALL    show_status

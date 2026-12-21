@@ -39,7 +39,7 @@ class ArgoTests(unittest.TestCase):
         io=m.io
         def service(svc):
             io(svc)
-            if svc==0x7C:switch(4,m.mem[0x57C])
+            if svc==0x7C:switch(5,m.mem[0x57D])
             if svc==0x3A:m.mem[0x2392]^=1
         m.io=service
         return result
@@ -50,7 +50,9 @@ class ArgoTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from('<HH',self.image,1),(0,1))
         self.assertEqual(self.image[8:15],bytes([255,1,255,255,255,255,255]))
         self.assertEqual(self.body[0:2],b'\xC9\xC3')
-        self.assertEqual(len(self.body),self.labels['data_end'])
+        patch_start = self.labels['data_end']
+        self.assertEqual(struct.unpack_from('<H',self.body,patch_start)[0],len(self.body)-1)
+        self.assertEqual(self.body[-2:],b'\xFF\xFF')
         for i,offset in enumerate(self.records):
             value=struct.unpack_from('<H',self.image,258+i*4)[0]
             self.assertEqual(value,int.from_bytes(self.body[offset:offset+2],'little'))
@@ -110,11 +112,13 @@ class ArgoTests(unittest.TestCase):
         self.assertEqual(bytes(m.mem[0x540:0x570]),table)
         self.assertEqual(mapping,[0,1,9,10,11,18,17,15])
 
-    def test_low_placement_refuses_to_map_over_itself(self):
-        m=self.machine(0xA000);io=IOCS(m)
-        m.run('argo_invoke')
-        self.assertEqual(io.calls,[0x20])
-        self.assertEqual(m.mem[0x560],0x40)
+    def test_three_page_placement_selects_the_only_unused_page(self):
+        for base, page in ((0x9F00,7),(0xBF00,4)):
+            with self.subTest(base=base):
+                m=self.machine(base)
+                m.run('argo_select_window')
+                self.assertFalse(m.cpu.af & 1)
+                self.assertEqual(m.mem[m.at('argo_work_delta')],(page-5)&255)
 
     def test_copy_error_returns_with_caller_context_intact(self):
         m=self.machine();io=IOCS(m)

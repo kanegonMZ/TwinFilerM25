@@ -15,8 +15,8 @@ from build import Disk
 from build_argo import relocate
 
 
-def verify(path, shift=False, argo_key=False, escape=False):
-    ram=path.read_bytes();rom=Path('参考/Emulator/IPL.ROM').read_bytes()
+def verify(path, shift=False, argo_key=False, escape=False, base=None, copy=0, tron=False):
+    ram=bytearray(path.read_bytes());rom=Path('参考/Emulator/IPL.ROM').read_bytes()
     banks={i:bytearray(ram[i*8192:(i+1)*8192]) for i in range(32)}
     banks.update({i:bytearray(8192) for i in range(32,64)})
     banks.update({0x34+i:bytearray(rom[i*8192:(i+1)*8192]) for i in range(4)})
@@ -26,18 +26,24 @@ def verify(path, shift=False, argo_key=False, escape=False):
     records=[struct.unpack_from('<H',image,i)[0] for i in range(256,start,4)]
     # Native manager is resident at F4E0, using physical blocks 1E/1F.
     assert banks[31][0x14E0:0x14E7]==bytes.fromhex('32dcfaf5cdc4fa')
-    base=0xF4E0-len(body)
-    record=base-73
+    base=0xF4E0-len(body) if base is None else base
+    record=0xF4E0-73 if base is not None and base<0xC000 else base-73
+    # The loader supplies mappings for the resident pages below MM6.
     packed=bytearray(73)
     packed[0]=image[0]
     struct.pack_into('<H',packed,1,base+1)
     packed[6:13]=image[8:15]
+    for page in range(base//8192,6):
+        packed[6+page]=28+page-4
+        ram[0x540+28+page-4]=0xD2
+        banks[0][0x540+28+page-4]=0xD2
     packed[13:73]=image[196:256]
-    payload=bytes(packed)+relocate(body,records,base)
-    high=banks[30]+banks[31]
-    high[record-0xC000:0xF4E0-0xC000]=payload
-    struct.pack_into('<H',high,0xFFE2-0xC000,record)
-    banks[30]=high[:8192];banks[31]=high[8192:]
+    high=banks[28]+banks[29]+banks[30]+banks[31]
+    high[record-0x8000:record+73-0x8000]=packed
+    high[base-0x8000:base+len(body)-0x8000]=relocate(body,records,base)
+    struct.pack_into('<H',high,0xFFE2-0x8000,record)
+    for i in range(4):
+        banks[28+i]=high[i*8192:(i+1)*8192]
     labels={n:int(v,16)+base for n,v in re.findall(r'^(\S+)\s+EQU\s+0([0-9A-F]+)H',
                                                 Path('build/ARGO-body.lst').read_text(),re.M)}
     cpu=z80.Z80Machine();mem=cpu.memory
@@ -61,7 +67,15 @@ def verify(path, shift=False, argo_key=False, escape=False):
     cpu.set_output_callback(output);cpu.set_input_callback(input_port)
     original_table=bytes(mem[0x540:0x570])
     original_maps=bytes(mem[0x570:0x588])
-    disk=Disk();disk.add('PROBE',b'contents',3);raw=bytearray(disk.finish())
+    payload=bytes(range(256))*35
+    disk=Disk();disk.add('PROBE',b'contents',3)
+    if copy:
+        if copy==4:payload+=bytes(32)  # Exercise the partial final BRD sector.
+        disk.add('COPYME',payload,copy)
+    if tron:
+        header=b'graphic data 000'+struct.pack('<4HB',0,0,8,1,0x10)
+        disk.add('IMAGE',header.ljust(256,b'\0')+bytes(256),4)
+    raw=bytearray(disk.finish())
     drivers={0x63FF:'r',0x6402:'w'}
     # Keep a real BSD input file open across the interruption. Read one
     # byte before ARGO, then continue from that position afterwards.
@@ -80,7 +94,8 @@ def verify(path, shift=False, argo_key=False, escape=False):
     cpu.pc=0xC700;cpu.sp=0x1FE0
     mem[cpu.sp:cpu.sp+2]=struct.pack('<H',0x200)
     for p in (0x18,0x200,0xAC,*drivers,labels['argo_invoke'],labels['start'],labels['argo_return']):cpu.set_breakpoint(p)
-    entered=started=False;history=[];services=[];keys=iter(b'L\x98' if argo_key else b'L\x95' if escape else b'LQ');common_before=None;bank_before=None
+    sequence=b'LCQ' if copy else b'L\r Q' if tron else b'L\x98' if argo_key else b'L\x95' if escape else b'LQ'
+    entered=started=False;history=[];services=[];keys=iter(sequence);common_before=None;bank_before=None
     exit_output=[]
     for _ in range(30000):
         cpu.ticks_to_stop=100000;cpu.run();history.append(cpu.pc)
@@ -115,18 +130,21 @@ def verify(path, shift=False, argo_key=False, escape=False):
                 # Retain its work areas, and skip the hardware sync wait.
                 cpu.pc=ret+1;cpu.sp+=2
             elif svc==0x0C:
-                value=b'FD1:/\r' if escape else b'FD1:/TEST/\r'
+                value=b'FD1:/TEST/\r'
+                if escape or tron or (copy and mem[labels['operation']]!=1):
+                    value=b'FD1:/\r'
                 mem[0xA01:0xA01+len(value)]=value
                 cpu.de=0xA01;cpu.af&=0xFF00
                 cpu.pc=ret+1;cpu.sp+=2
             elif svc==0x0D:
-                key=next(keys,ord('Q'))
-                assert cpu.a==1
+                waiting=cpu.a==1
+                key=next(keys,ord('Q')) if waiting else 0
                 modifiers=0x84 if key==0x98 else 0x80 if key==0x95 else 4 if shift and key==ord('Q') else 0
                 if key==0x98:
                     mem[0x6a2]|=0x80
                     mem[0xed0]|=0x40
-                cpu.bc=(key<<8)|modifiers;cpu.af&=0xFF00
+                cpu.bc=(key<<8)|modifiers
+                cpu.af=(cpu.af&0xFF00)|(0 if waiting else 0x40)
                 cpu.pc=ret+1;cpu.sp+=2
             else:
                 cpu.clear_breakpoint(0x18);cpu.ticks_to_stop=10;cpu.run();cpu.set_breakpoint(0x18)
@@ -145,6 +163,32 @@ def verify(path, shift=False, argo_key=False, escape=False):
     assert bytes(mem[0x540:0x570])==original_table
     assert bytes(mem[0x570:0x588])==original_maps
     if escape:assert exit_output==[b'FD1:/PROBE'],exit_output
+    if tron:
+        assert banks[0x30][0]==0xFF and 0x40 in services
+        print(f'OK TRON at {base:04X}: graphics written and original banks restored')
+    if copy:
+        directory_entry=next(raw[p:p+32] for p in range(4096,6144,32)
+                             if raw[p:p+6]==b'\x0fTEST\r')
+        directory_start=256*struct.unpack_from('<H',directory_entry,30)[0]
+        e=next(raw[p:p+32] for p in range(directory_start,directory_start+2048,32)
+               if raw[p:p+8]==bytes([copy])+b'COPYME\r')
+        size,=struct.unpack_from('<H',e,20)
+        sector,=struct.unpack_from('<H',e,30)
+        result=bytearray()
+        if copy==3:
+            while len(result)<size and sector:
+                result+=raw[sector*256:sector*256+254]
+                sector,=struct.unpack_from('<H',raw,sector*256+254)
+            assert not sector
+        elif copy==4:
+            size*=32
+            for offset in range(0,size,4096):
+                block,=struct.unpack_from('<H',raw,sector*256+offset//2048)
+                result+=raw[block*256:block*256+4096]
+        else:
+            result=raw[sector*256:sector*256+size]
+        assert size==len(payload) and result[:size]==payload
+        print(f'OK {["","OBJ","BTX","BSD","BRD"][copy]} copy at {base:04X}: {size} bytes equal')
     key='ARGO' if argo_key else 'ESC' if escape else 'SHIFT+Q' if shift else 'Q'
     print(f'OK real RST18/1A -> algo manager -> filer at {base:04X} -> {key}; maps/blocks restored; open BSD read position retained; cwd={before!r} -> {after!r}')
 
@@ -156,3 +200,9 @@ if __name__=='__main__':
     verify(args.ram,shift=True)
     verify(args.ram,argo_key=True)
     verify(args.ram,escape=True)
+    verify(args.ram,base=0xA100,copy=3)
+    verify(args.ram,base=0x8100,copy=3)
+    verify(args.ram,base=0xA100,tron=True)
+    for base in (0x9F00,0xBF00):
+        for kind in (1,2,3,4):
+            verify(args.ram,base=base,copy=kind)

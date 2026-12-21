@@ -31,13 +31,14 @@ SVC     MACRO
 
 DIRBUF  EQU     1000h
 MLMD    EQU     0800h
-LEFTDIR EQU     0A000h
-RIGHTDIR EQU    0A800h
-OPDIR   EQU     0B000h
-SECTOR  EQU     0B800h
+WORKBASE EQU    0A000h
 DATA    EQU     08000h
+LEFTDIR EQU     WORKBASE
+RIGHTDIR EQU    WORKBASE+0800h
+OPDIR   EQU     WORKBASE+1000h
+SECTOR  EQU     WORKBASE+1800h
 COPYBUF EQU     8192
-input   EQU     0B900h
+input   EQU     WORKBASE+1900h
 PATHMAX EQU     190
 ROWS    EQU     20
 KEYARGO EQU     98h
@@ -253,6 +254,7 @@ quit_change_path:
         LD      A,(argo_mode)
         OR      A
         CALL    NZ,restore_device_state
+        CALL    work_buffer_map
         CALL    get_panel
         CALL    select_path
         LD      A,(0842h)
@@ -261,13 +263,18 @@ quit_change_path:
         LD      (exit_commit),A
         JR      quit_finish
 restore_device_state:
-        LD      HL,09000h
+        DI
+        LD      A,DATA/8192
+        OUT     (0B4h),A
+        LD      A,(argo_context_block)
+        OUT     (0B5h),A
+        LD      HL,DATA+1000h
         LD      DE,02000h
         LD      BC,01000h
-        DI
         LDIR
         EI
         RET
+argo_context_block: DB 0
 quit:
         ; A failed allocation must not use scratch RAM in BASIC's bank.
         LD      A,(work_buffer_owned)
@@ -530,7 +537,7 @@ exit_name:    DS 208
 panel_left:    DS PERROR+1
 panel_right:   DS PERROR+1
 data_end:
-        OFFSET  0BA00h
+        OFFSET  WORKBASE+1A00h
 date_digits:   DS 10
 packed_date:   DS 4
 item:          DS 32

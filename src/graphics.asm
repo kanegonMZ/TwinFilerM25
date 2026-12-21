@@ -293,23 +293,24 @@ tron_check:
         ; Clear the filer's text behind the closed viewport before loading.
         XOR     A
         SVC     70h
+        ; TRON maps all of MM4-MM7 for graphics. Run its return stub
+        ; from common RAM, above the active stack frames.
+        LD      HL,-(tron_stub_end-tron_stub)
+        ADD     HL,SP
+        LD      SP,HL
+        PUSH    HL
+        EX      DE,HL
+        LD      HL,tron_stub
+        LD      BC,tron_stub_end-tron_stub
+        LDIR
         LD      HL,src_file
         CALL    str_len
         LD      DE,src_file
-        LD      A,3
-        DI
-        OUT     (0B4h),A
-        IN      A,(0B5h)
-        LD      C,A
-        LD      A,3
-        OUT     (0B4h),A
-        LD      A,7
-        OUT     (0B5h),A
-        XOR     A
-        INC     A               ; NZ selects TRON rather than TROFF.
-        CALL    07000h
-        OUT     (0B5h),A         ; Extension returns MM3 selection/value.
-        EI
+        LD      HL,tron_loaded
+        EX      (SP),HL
+        JP      (HL)
+tron_loaded:
+        LD      SP,(io_sp)
         CALL    graphics_capture
 tron_preview:
         CALL    tron_hide_text
@@ -387,6 +388,23 @@ tron_restore_mm2:
         OUT     (0B5h),A
         EI
         RET
+tron_stub:
+        LD      A,3
+        DI
+        OUT     (0B4h),A
+        IN      A,(0B5h)
+        LD      C,A
+        LD      A,3
+        OUT     (0B4h),A
+        LD      A,7
+        OUT     (0B5h),A
+        XOR     A
+        INC     A               ; NZ selects TRON rather than TROFF.
+        CALL    07000h
+        OUT     (0B5h),A
+        EI
+        RET
+tron_stub_end:
 tron_hook:
         DB 0F6h,0AFh,0F5h,0CDh,0C8h,081h,0F3h,03Eh,03h,0D3h
         DB 0B4h,0DBh,0B5h,04Fh,03Eh,03h,0D3h,0B4h,03Eh,07h

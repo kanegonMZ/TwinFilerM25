@@ -103,14 +103,20 @@ def verify(ram_path, rom_path, device, variant, before=False):
                 tron_path=bytes(m[c.de:c.de+c.b])
                 c.clear_breakpoint(c.pc)
                 continue
-            if variant.startswith('tron-') and c.pc==labels['event_loop']:
+            if c.pc==labels['event_loop']:
                 break
             if c.pc==0x18:
                 ret=int.from_bytes(m[c.sp:c.sp+2],'little');svc=m[ret]
                 services.append((ret,svc,c.a))
                 for addr,kind in [(int.from_bytes(m[0x85b:0x85d],'little'),'r'),(int.from_bytes(m[0x85d:0x85f],'little'),'w')]:
                     if addr and addr not in drivers:drivers[addr]=kind;c.set_breakpoint(addr)
-                if svc in (0x03,0x0d,0x64,0x65,0x66,0x6b,0x6f,0x70):
+                if variant=='mkdir' and svc==0x0C:
+                    name='新規'.encode('cp932')+b'\r'
+                    m[0xA01:0xA01+len(name)]=name
+                    c.de=0xA01
+                    c.af &= 0xff00
+                    c.pc=ret+1;c.sp+=2
+                elif svc in (0x03,0x0d,0x64,0x65,0x66,0x6b,0x6f,0x70):
                     if svc==0x0d:
                         if variant.startswith('tron-'):
                             assert text_registers[7]==text_registers[8], list(text_registers)
@@ -130,6 +136,23 @@ def verify(ram_path, rom_path, device, variant, before=False):
                 else:raw[c.bc*256:c.bc*256+c.de]=m[c.hl:c.hl+c.de]
                 c.af &= 0xff00;c.pc=int.from_bytes(m[c.sp:c.sp+2],'little');c.sp+=2
         else:raise AssertionError(f'IOCS timeout at {c.pc:04X}')
+
+    if variant=='mkdir':
+        put('panel_right',device.encode('ascii')+b':/TEST/\0')
+        put('panel_left',device.encode('ascii')+b':/\0')
+        put('active',b'\1')
+        put('ui_sp',struct.pack('<H',0x1fe0))
+        c.pc=labels['dispatch_key'];c.bc=ord('K')<<8
+        c.set_breakpoint(labels['event_loop'])
+        execute()
+        expected='新規'.encode('cp932')
+        listing=raw[d*256:(d+8)*256]
+        assert c.pc==labels['event_loop'],(hex(c.pc),hex(c.a),services[-10:])
+        assert any(listing[i]==15 and listing[i+1:i+18].split(b'\r')[0]==expected
+                   for i in range(0,len(listing),32)), (device,services[-20:],screens)
+        assert m[labels['panel_right']+256]==1
+        print(f'OK {device}: K creates a Japanese directory inside the active right pane')
+        return
 
     if variant=='bsd-copy':
         put('transfer_item',source)
@@ -255,7 +278,7 @@ if __name__=='__main__':
     args=parser.parse_args()
     for device in ('FD2','EMM'):
         verify(args.ram,args.rom,device,'empty',before=True)
-        for variant in ('empty','files','nested','quit-restore','quit-shift'):
+        for variant in ('empty','files','nested','quit-restore','quit-shift','mkdir'):
             verify(args.ram,args.rom,device,variant)
     verify(args.ram,args.rom,'FD2','tron-gload')
     verify(args.ram,args.rom,'FD2','tron-compressed')

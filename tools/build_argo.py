@@ -11,11 +11,13 @@ from build import ROOT, BUILD, ARGO_NAME
 from messages import write_asm_messages
 
 
-def assemble(origin):
+def assemble(origin, *, work=0xA000):
     source = (ROOT/'src/filer.asm').read_text('ascii')
     source = source.replace('        ORG     0D000h',
         f'        ORG {origin}\nargo_image_start:\n        RET\n        JP argo_invoke')
     source = source.replace('code_end:\n', '        INCLUDE "src/argo.asm"\ncode_end:\n')
+    source = source.replace('WORKBASE EQU    0A000h', f'WORKBASE EQU {work}')
+    source = source.replace('DATA    EQU     08000h', 'DATA EQU WORKBASE')
     path = ROOT/f'tmp/argo-{origin:04x}.asm'
     path.write_text(source, 'ascii')
     binary = path.with_suffix('.bin')
@@ -52,6 +54,17 @@ def relocate(image, records, base):
     return bytes(result)
 
 
+def window_patches(original, alternate):
+    # Moving a window by one page changes address high bytes by 32,
+    # and changes page numbers and map-table indices by one.
+    for offset, (a, b) in enumerate(zip(original, alternate, strict=True)):
+        if a != b:
+            delta = (b-a) & 255
+            if offset >= 0x4000 or delta not in (1, 32):
+                raise ValueError(f'Unexpected window reference at {offset:04X}')
+            yield offset | (0x4000 if delta == 1 else 0)
+
+
 def main():
     write_asm_messages()
     BUILD.mkdir(exist_ok=True)
@@ -63,7 +76,21 @@ def main():
     c, _ = assemble(0x202)
     assert relocate(a, records, 0x101) == b
     assert relocate(a, records, 0x202) == c
-    assert len(a)+74 <= 0x34E0, 'First ARGO would overlap MM5'
+    work, _ = assemble(0, work=0xC000)
+    patches = list(window_patches(a, work))
+    assert not set(records) & {value & 0x3FFF for value in patches}
+    for page in (4, 6, 7):
+        expected, _ = assemble(0, work=page*8192)
+        patched = bytearray(a)
+        for value in patches:
+            delta = page-5
+            offset = value & 0x3FFF
+            patched[offset] = (patched[offset]+delta*(1 if value & 0x4000 else 32)) & 255
+        assert patched == expected, page
+    # Restore the origin-zero listing after the alternate assemblies.
+    assemble(0)
+    a += struct.pack(f'<{len(patches)+2}H', len(a)+2*(len(patches)+2)-1, *patches, 0xFFFF)
+    assert len(a)+74 <= 0x74E0, 'ARGO body does not fit in the loader area'
     table = b''.join(struct.pack('<HH', o, int.from_bytes(a[o:o+2], 'little'))
                      for o in records)
     header = bytearray(256)

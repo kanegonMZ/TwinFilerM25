@@ -206,31 +206,36 @@ release_block:
         LD      (HL),40h
         RET
 
-; Map one owned physical block into 8000h-9FFFh only during data copy.
-; 057Ch supplies the same block to IOCS's sector-transfer mapping.
+; Map the copy block into DATA and update its IOCS transfer-map entry.
 copy_buffer_enter:
+        CALL    copy_buffer_reserve
+        JP      copy_buffer_map
+copy_buffer_reserve:
         LD      A,(copy_buffer_owned)
         OR      A
-        JR      NZ,copy_buffer_map
+        RET     NZ
         CALL    allocate_block
         JP      C,error_memory
         LD      (copy_buffer_block),A
         LD      A,1
         LD      (copy_buffer_owned),A
+        RET
 copy_buffer_map:
-        LD      A,(057Ch)
+        PUSH    AF
+        LD      A,(0578h+DATA/8192)
         LD      (copy_buffer_transfer),A
-        LD      A,4
+        LD      A,DATA/8192
         OUT     (0B4h),A
         IN      A,(0B5h)
         LD      (copy_buffer_window),A
-        LD      A,4
+        LD      A,DATA/8192
         OUT     (0B4h),A
         LD      A,(copy_buffer_block)
         OUT     (0B5h),A
-        LD      (057Ch),A
+        LD      (0578h+DATA/8192),A
         LD      A,1
         LD      (copy_buffer_mapped),A
+        POP     AF
         RET
 copy_buffer_leave:
         LD      A,(copy_buffer_mapped)
@@ -238,12 +243,12 @@ copy_buffer_leave:
         RET     Z
         XOR     A
         LD      (copy_buffer_mapped),A
-        LD      A,4
+        LD      A,DATA/8192
         OUT     (0B4h),A
         LD      A,(copy_buffer_window)
         OUT     (0B5h),A
         LD      A,(copy_buffer_transfer)
-        LD      (057Ch),A
+        LD      (0578h+DATA/8192),A
         RET
 copy_buffer_release:
         CALL    copy_buffer_leave
@@ -261,7 +266,7 @@ copy_buffer_window: DB 0
 copy_buffer_transfer: DB 0
 
 ; One lifetime-owned block holds all lists, paths and scratch buffers.
-; Keep CALL, BASIC-error and sector-transfer maps coherent with MM5.
+; Keep CALL, BASIC-error and sector-transfer maps coherent with WORKBASE.
 work_buffer_acquire:
         CALL    allocate_block
         JR      NC,work_buffer_found
@@ -270,18 +275,18 @@ work_buffer_acquire:
         RET
 work_buffer_found:
         LD      (work_buffer_block),A
-        LD      A,(0585h)
+        LD      A,(0580h+WORKBASE/8192)
         LD      (work_buffer_call),A
-        LD      A,5
+        LD      A,WORKBASE/8192
         OUT     (0B4h),A
         IN      A,(0B5h)
         LD      (work_buffer_window),A
         LD      A,1
         LD      (work_buffer_owned),A
         CALL    work_buffer_map
-        LD      HL,0A000h
+        LD      HL,WORKBASE
         LD      (HL),0
-        LD      DE,0A001h
+        LD      DE,WORKBASE+1
         LD      BC,8191
         LDIR
         OR      A
@@ -290,13 +295,13 @@ work_buffer_map:
         LD      A,(work_buffer_owned)
         OR      A
         RET     Z
-        LD      A,5
+        LD      A,WORKBASE/8192
         OUT     (0B4h),A
         LD      A,(work_buffer_block)
         OUT     (0B5h),A
-        LD      (0585h),A
-        LD      (0575h),A
-        LD      (057Dh),A
+        LD      (0580h+WORKBASE/8192),A
+        LD      (0570h+WORKBASE/8192),A
+        LD      (0578h+WORKBASE/8192),A
         RET
 work_buffer_release:
         LD      A,(work_buffer_owned)
@@ -304,13 +309,13 @@ work_buffer_release:
         RET     Z
         XOR     A
         LD      (work_buffer_owned),A
-        LD      A,5
+        LD      A,WORKBASE/8192
         OUT     (0B4h),A
         LD      A,(work_buffer_window)
         OUT     (0B5h),A
         LD      A,(work_buffer_call)
-        LD      (0585h),A
-        ; io_uninstall and saved_map restore 0575h/057Dh immediately.
+        LD      (0580h+WORKBASE/8192),A
+        ; io_uninstall and saved_map restore the IOCS maps immediately.
         LD      A,(work_buffer_block)
         JP      release_block
 work_buffer_owned: DB 0

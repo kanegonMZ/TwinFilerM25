@@ -89,7 +89,7 @@ raw_write:
         LD      IX,(085Dh)
 raw_transfer:
         ; Buffers stay outside IOCS's 2000h-7FFFh window. DATA uses
-        ; the owned 8000h window and the matching 057Ch transfer bank.
+        ; the chosen page and its matching entry in the transfer map.
         LD      A,(0846h)
         SVC     7Ch
         JP      C,io_error
@@ -291,9 +291,7 @@ patch_date_copy:
         RET
 
 copy_file_data:
-        CALL    copy_buffer_enter
-        CALL    copy_file_dispatch
-        JP      copy_buffer_leave
+        CALL    copy_buffer_reserve
 copy_file_dispatch:
         ; transfer_item=source entry. src_path/src_file, temp_file set.
         LD      A,(transfer_item)
@@ -348,18 +346,22 @@ copy_contiguous_size:
         LD      (copy_size),DE
         LD      HL,src_path
         CALL    select_path
+        CALL    copy_buffer_map
         LD      HL,DATA
         LD      DE,(copy_size)
         LD      BC,(copy_sector)
         LD      A,1
         SVC     42h
+        CALL    copy_buffer_leave
         LD      HL,dst_path
         CALL    select_path
+        CALL    copy_buffer_map
         LD      HL,DATA
         LD      DE,(copy_size)
         LD      BC,(dst_sector)
         LD      A,2
         SVC     42h
+        CALL    copy_buffer_leave
         LD      HL,(copy_left)
         LD      DE,(copy_size)
         OR      A
@@ -416,6 +418,7 @@ copy_sequential_block:
         JP      Z,copy_sequential_close
         LD      HL,src_path
         CALL    select_path
+        CALL    copy_buffer_map
         LD      HL,DATA
         LD      (copy_pointer),HL
 copy_sequential_read:
@@ -483,6 +486,7 @@ copy_sequential_emit:
         OR      A
         SBC     HL,DE
         JR      NZ,copy_sequential_write
+        CALL    copy_buffer_leave
         CALL    check_cancel
         JP      copy_sequential_block
 copy_sequential_close:
@@ -562,6 +566,7 @@ copy_random_size:
         LD      (copy_size),HL
         LD      A,80h
         SVC     2Eh
+        CALL    copy_buffer_map
         LD      HL,DATA
         LD      BC,(copy_offset)
         LD      DE,(copy_size)
@@ -575,6 +580,7 @@ copy_random_output:
         LD      DE,(copy_size)
         LD      A,6
         SVC     40h
+        CALL    copy_buffer_leave
         LD      A,(copy_size+1)
         LD      E,A
         LD      D,0
@@ -624,6 +630,7 @@ copy_random_index:
         ADD     HL,DE
         LD      B,H
         LD      C,L
+        CALL    copy_buffer_map
         LD      HL,DATA
         LD      DE,256
         JP      raw_read

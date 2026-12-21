@@ -1,6 +1,5 @@
-; ARGO adapter. SYSLOADER packs the first ARGO immediately below its
-; manager. Our complete resident image must remain above the MM4/MM5
-; scratch windows. The installer places this ARGO in slot 1.
+; Keep the resident body in place. One unused upper page is shared
+; by the workspace, caller context and copy buffer.
 argo_invoke:
         PUSH AF
         PUSH BC
@@ -8,10 +7,7 @@ argo_invoke:
         PUSH HL
         PUSH IX
         PUSH IY
-        LD HL,argo_image_start
-        LD DE,0C000h
-        OR A
-        SBC HL,DE
+        CALL argo_select_window
         JP C,argo_unavailable
         CALL allocate_block
         JP C,argo_unavailable
@@ -31,23 +27,23 @@ argo_read_map:
         LD (HL),A
         INC HL
         DJNZ argo_read_map
-        LD A,4
+        LD A,DATA/8192
         OUT (0B4h),A
-        LD A,(0584h)
+        LD A,(0580h+DATA/8192)
         LD (argo_window4),A
         LD A,(argo_context_block)
         OUT (0B5h),A
-        LD (0584h),A
+        LD (0580h+DATA/8192),A
         EI
         ; Includes MLMD, device/parser work, line input and DIRBUF.
         LD HL,0800h
-        LD DE,08000h
+        LD DE,DATA
         LD BC,01000h
         LDIR
         ; Device definitions/current-directory state live in RAM block 1.
         ; Use the other half of the same context block; no extra block.
         LD HL,02000h
-        LD DE,09000h
+        LD DE,DATA+1000h
         LD BC,01000h
         LDIR
         ; Do not borrow a logical unit that the suspended caller owns.
@@ -69,7 +65,9 @@ argo_restore:
         LD A,(exit_commit)
         OR A
         CALL Z,restore_device_state
-        LD HL,08000h
+        ; Work-buffer release has restored the context mapping even
+        ; when SHIFT+Q already committed the caller's device state.
+        LD HL,DATA
         LD DE,0800h
         LD BC,01000h
         LDIR
@@ -82,7 +80,7 @@ argo_restore:
         LD (0842h),A
 argo_restore_map:
         DI
-        LD A,4
+        LD A,DATA/8192
         OUT (0B4h),A
         LD A,(argo_window4)
         OUT (0B5h),A
@@ -105,6 +103,84 @@ argo_return:
         POP BC
         POP AF
         RET
-argo_context_block: DB 0
+argo_select_window:
+        LD A,(argo_windows_ready)
+        OR A
+        RET NZ
+        LD HL,argo_image_start
+        LD A,H
+        RLCA
+        RLCA
+        RLCA
+        AND 7
+        LD B,A
+        LD HL,(data_end)
+        LD DE,argo_image_start
+        ADD HL,DE
+        LD A,H
+        RLCA
+        RLCA
+        RLCA
+        AND 7
+        LD C,A
+        LD E,5
+        CP E
+        JR C,argo_window_found
+        LD A,E
+        CP B
+        JR C,argo_window_found
+        LD E,4
+argo_window_scan:
+        LD A,E
+        CP B
+        JR C,argo_window_found
+        CP C
+        JR Z,argo_window_next
+        JR NC,argo_window_found
+argo_window_next:
+        INC E
+        LD A,E
+        CP 8
+        JR C,argo_window_scan
+        SCF
+        RET
+argo_window_found:
+        LD A,E
+        SUB 5
+        LD (argo_work_delta),A
+        LD HL,data_end+2
+argo_patch_next:
+        LD E,(HL)
+        INC HL
+        LD D,(HL)
+        INC HL
+        LD A,D
+        AND E
+        INC A
+        JR Z,argo_patch_done
+        PUSH HL
+        LD A,(argo_work_delta)
+        BIT 6,D
+        JR NZ,argo_patch_byte
+        ADD A,A
+        ADD A,A
+        ADD A,A
+        ADD A,A
+        ADD A,A
+argo_patch_byte:
+        RES 6,D
+        LD HL,argo_image_start
+        ADD HL,DE
+        ADD A,(HL)
+        LD (HL),A
+        POP HL
+        JR argo_patch_next
+argo_patch_done:
+        LD A,1
+        LD (argo_windows_ready),A
+        OR A
+        RET
+argo_windows_ready: DB 0
+argo_work_delta: DB 0
 argo_window4: DB 0
 argo_call_map: DS 8
